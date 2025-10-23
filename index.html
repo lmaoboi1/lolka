@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Treasure Chest Game</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Load Google Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #1a1a1a;
+            color: white;
+            overflow: hidden;
+            overscroll-behavior: none;
+            position: relative;
+        }
+
+        .main-container {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            box-sizing: border-box;
+            min-height: -webkit-fill-available;
+            position: relative;
+        }
+
+        .key {
+            width: 5rem;
+            height: 5rem;
+            object-fit: contain;
+            cursor: grab;
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+                        opacity 0.5s ease-out, /* Smoother fade */
+                        top 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+                        left 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            touch-action: none;
+        }
+
+        @media (min-width: 768px) {
+            .key {
+                width: 7rem;
+                height: 7rem;
+            }
+        }
+        
+        .dragging {
+            position: absolute;
+            z-index: 50;
+            cursor: grabbing;
+            opacity: 0.7;
+            /* transform: scale(1.1); <== Removed for no position change */
+            transition: none;
+        }
+
+        /* Transition for the keys container */
+        #keys-container {
+            transition: opacity 0.8s ease-out; /* Slower cinematic fade */
+        }
+        
+        @keyframes show-feedback {
+            0% {
+                opacity: 0;
+                /* transform: scale(0.5); <== Removed for no position change */
+            }
+            50% {
+                opacity: 1;
+                /* transform: scale(1.2); <== Removed for no position change */
+            }
+            100% {
+                opacity: 0;
+                /* transform: scale(1) <== Removed for no position change */
+            }
+        }
+
+        .show-feedback {
+            animation: show-feedback 0.5s ease-out forwards;
+        }
+
+        @keyframes fade-out-chest {
+            from { opacity: 1; transform: translate(0px, 0px); }
+            to { opacity: 0; transform: translate(0px, 0px); }
+        }
+        .fade-out-chest {
+            /* Animation for the closed chest to fade out */
+            animation: fade-out-chest 0.5s ease-out forwards;
+        }
+
+        @keyframes boing-in {
+            /* Animation for the opened chest to bounce in */
+            0% { opacity: 0; transform: scale(0.8) translate(0px, 0px); }
+            60% { opacity: 1; transform: scale(1.05) translate(0px, 0px); }
+            80% { opacity: 1; transform: scale(0.95) translate(0px, 0px); }
+            100% { opacity: 1; transform: scale(1) translate(0px, 0px); }
+        }
+        .boing-in {
+            /* Animation for the opened chest to bounce in */
+            animation: boing-in 1s cubic-bezier(0.68, -0.55, 0.27, 1.55) forwards;
+        }
+
+        /* --- NEW CINEMATIC STYLES --- */
+        @keyframes chest-rumble {
+            /* Rumble animation for the container */
+            0% { transform: translate(0, 0); }
+            25% { transform: translate(-2px, 1px); }
+            50% { transform: translate(2px, -1px); }
+            75% { transform: translate(-1px, 2px); }
+            100% { transform: translate(0, 0); }
+        }
+        .chest-rumble {
+            animation: chest-rumble 0.8s ease-in-out;
+        }
+
+        #light-shaft {
+            /* A radial gradient to simulate light beaming out */
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 300%; /* Large to create a "beam" effect */
+            height: 300%;
+            background: radial-gradient(circle, rgba(255,220,150,0.5) 0%, rgba(255,220,150,0) 60%);
+            transform: translate(-50%, -50%) scale(0.5); /* Start small */
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        @keyframes fade-in-light {
+            /* Fades in and grows the light */
+            from {
+                opacity: 0;
+                transform: translate(-50%, -50%) scale(0.5);
+            }
+            to {
+                opacity: 1;
+                transform: translate(-50%, -50%) scale(1.2);
+            }
+        }
+        .fade-in-light {
+            animation: fade-in-light 1.2s ease-out forwards;
+        }
+
+        /* --- NEW PARTICLE STYLES --- */
+        .particle {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 100;
+            transition: transform 2s cubic-bezier(0.25, 1, 0.5, 1), opacity 1s ease-out;
+        }
+
+        .coin {
+            width: 16px;
+            height: 16px;
+            background-color: gold;
+            border-radius: 50%;
+            box-shadow: 0 0 5px gold;
+        }
+
+        .confetti {
+            width: 8px;
+            height: 8px;
+            border-radius: 0; /* Make it square */
+        }
+
+
+        /* --- Animated Background Styles --- */
+        .animated-bg-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            z-index: -1;
+        }
+
+        .orb {
+            position: absolute;
+            border-radius: 50%;
+            opacity: 0.15;
+            filter: blur(100px);
+            will-change: transform;
+        }
+
+        .orb1 {
+            width: 400px;
+            height: 400px;
+            background-color: #ff0055;
+            top: -10%;
+            left: -10%;
+            animation: move1 25s infinite alternate ease-in-out;
+        }
+
+        .orb2 {
+            width: 300px;
+            height: 300px;
+            background-color: #00f2ea;
+            bottom: 0%;
+            right: -5%;
+            animation: move2 30s infinite alternate ease-in-out;
+        }
+
+        .orb3 {
+            width: 250px;
+            height: 250px;
+            background-color: #facc15;
+            bottom: 30%;
+            left: 20%;
+            animation: move3 20s infinite alternate ease-in-out;
+        }
+
+        @keyframes move1 {
+            from { transform: translate(0, 0) rotate(0deg); }
+            to { transform: translate(100px, 200px) rotate(180deg); }
+        }
+
+        @keyframes move2 {
+            from { transform: translate(0, 0) rotate(0deg); }
+            to { transform: translate(-150px, -100px) rotate(90deg); }
+        }
+
+        @keyframes move3 {
+            from { transform: translate(0, 0) rotate(0deg); }
+            to { transform: translate(50px, -150px) rotate(-90deg); }
+        }
+        
+        /* Shadow effect for the X mark */
+        #feedback-icon svg {
+            filter: drop-shadow(0 0 15px rgba(239, 68, 68, 0.9));
+        }
+    </style>
+</head>
+<body class="bg-zinc-900 text-white overflow-hidden">
+
+    <!-- Animated Background -->
+    <div class="animated-bg-container">
+        <div class="orb orb1"></div>
+        <div class="orb orb2"></div>
+        <div class="orb orb3"></div>
+    </div>
+
+    <!-- Main full-screen container -->
+    <div class="main-container">
+
+        <!-- Game Area -->
+        <div id="game-area" class="w-full max-w-md flex flex-col items-center h-full justify-center">
+
+            <!-- Chest Container: holds both images, drop zone, and feedback 'X' -->
+            <div id="chest-container" class="relative w-48 h-48 md:w-64 md:h-64">
+                
+                <!-- NEW: Light shaft element (sits behind chests) -->
+                <div id="light-shaft" style="z-index: 1;"></div> 
+
+                <!-- === REWORKED CHEST POSITIONING START === -->
+
+                <!-- Closed Chest (visible by default) -->
+                <img id="chest-closed" src="https://i.ibb.co/0pX8qKCJ/chestclosed.png" alt="Closed Chest" class="opacity-100" 
+                     style="position: absolute; 
+                            top: 0; 
+                            left: 0; 
+                            width: 100%; 
+                            height: auto;
+                            /* TWEAK THIS to set the closed chest's position */
+                            transform: translate(0px, 0px); 
+                            z-index: 2; /* Make sure chests are above light */
+                            /* REMOVED transition property */">
+                
+                <!-- Opened Chest (hidden by default) -->
+                <img id="chest-opened" src="https://i.ibb.co/LDfdPvzL/chestopened.png" alt="Opened Chest" class="opacity-0"
+                     style="position: absolute; 
+                            top: 0; 
+                            left: 0; 
+                            width: 100%; 
+                            height: auto;
+                            /* Both chests are now at 0px, 0px */
+                            transform: translate(0px, 0px);
+                            z-index: 2; /* Make sure chests are above light */
+                            /* REMOVED transition property */">
+                
+                <!-- === REWORKED CHEST POSITIONING END === -->
+
+                <!-- Invisible Drop Zone in the middle of the chest -->
+                <div id="drop-zone" class="absolute top-1/4 left-1/4 w-1/2 h-1/2 z-10"></div>
+
+                <!-- Feedback Icon ('X') for wrong key -->
+                <div id="feedback-icon" class="absolute top-[15%] left-1/4 w-1/2 h-1/2 flex items-center justify-center z-20 opacity-0 pointer-events-none">
+                    <svg class="w-48 h-48 text-red-500" fill="none" stroke="currentColor" stroke-width="12" viewBox="0 0 100 100">
+                        <path d="M15 15 85 85 M85 15 15 85" />
+                    </svg>
+                </div>
+            </div>
+
+            <!-- Keys Container -->
+            <div id="keys-container" class="flex justify-around w-full mt-12">
+                <!-- Key 1 (Red) -->
+                <img id="key1" src="https://i.ibb.co/Y4td6X4P/Chat-GPT-Image-23-2025-16-41-07-1.png" alt="Red Key" class="key draggable" data-key-id="1" style="filter: hue-rotate(220deg) saturate(2);">
+                
+                <!-- Key 2 (Blue) -->
+                <img id="key2" src="https://i.ibb.co/Y4td6X4P/Chat-GPT-Image-23-2025-16-41-07-1.png" alt="Blue Key" class="key draggable" data-key-id="2" style="filter: hue-rotate(120deg) saturate(2);">
+                
+                <!-- Key 3 (Original - Correct) -->
+                <img id="key3" src="https://i.ibb.co/Y4td6X4P/Chat-GPT-Image-23-2025-16-41-07-1.png" alt="Gold Key" class="key draggable" data-key-id="3">
+            </div>
+
+        </div>
+
+        <!-- Particle Container (for win animation) -->
+        <div id="particle-container" class="absolute inset-0 overflow-hidden pointer-events-none z-[100]"></div>
+
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- START: Element Selection ---
+            const keys = document.querySelectorAll('.key.draggable');
+            const dropZone = document.getElementById('drop-zone');
+            const chestClosed = document.getElementById('chest-closed');
+            const chestOpened = document.getElementById('chest-opened');
+            const feedbackIcon = document.getElementById('feedback-icon');
+            const keysContainer = document.getElementById('keys-container');
+            const chestContainer = document.getElementById('chest-container');
+            const lightShaft = document.getElementById('light-shaft');
+            const particleContainer = document.getElementById('particle-container'); // NEW
+            // --- END: Element Selection ---
+
+            // --- START: State Variables ---
+            let draggedKey = null;
+            let isDragging = false;
+            let gameWon = false;
+            let offsetX = 0;
+            let offsetY = 0;
+            const keyOriginalPositions = new Map();
+            // --- END: State Variables ---
+            
+            // --- START: storeOriginalPositions Function ---
+            function storeOriginalPositions() {
+                keys.forEach(key => {
+                    if (!gameWon) {
+                        // Reset styles to get accurate original rect
+                        key.style.position = '';
+                        key.style.top = '';
+                        key.style.left = '';
+                        key.style.transform = '';
+                        const rect = key.getBoundingClientRect();
+                        keyOriginalPositions.set(key, { top: rect.top, left: rect.left });
+                    }
+                });
+            }
+            // --- END: storeOriginalPositions Function ---
+
+            // Store positions on load and resize
+            storeOriginalPositions();
+            window.addEventListener('resize', storeOriginalPositions);
+            
+            // --- START: onDragStart Function ---
+            function onDragStart(event, key) {
+                if (gameWon) return;
+                event.preventDefault();
+                isDragging = true;
+                draggedKey = key;
+                
+                // Create a placeholder to prevent other keys from shifting
+                document.getElementById('key-placeholder')?.remove();
+                const placeholder = document.createElement('div');
+                const rect = key.getBoundingClientRect();
+                placeholder.id = 'key-placeholder';
+                placeholder.style.width = `${rect.width}px`;
+                placeholder.style.height = `${rect.height}px`;
+                key.parentElement.insertBefore(placeholder, key);
+                
+                const clientX = event.clientX || event.touches[0].clientX;
+                const clientY = event.clientY || event.touches[0].clientY;
+                
+                // Calculate offset to prevent key from "snapping" to cursor
+                offsetX = clientX - rect.left;
+                offsetY = clientY - rect.top;
+
+                // Set key to absolute position for dragging
+                key.style.position = 'absolute';
+                key.style.top = `${rect.top}px`;
+                key.style.left = `${rect.left}px`;
+                key.classList.add('dragging');
+
+                moveKey(clientX, clientY);
+            }
+            // --- END: onDragStart Function ---
+
+            // --- START: onDragMove Function ---
+            function onDragMove(event) {
+                if (!isDragging || !draggedKey) return;
+
+                // Prevent scrolling on touch devices
+                if (event.type === 'touchmove') {
+                    event.preventDefault();
+                }
+
+                // Get coordinates, safely checking for mouse or touch
+                let clientX, clientY;
+                if (event.touches && event.touches.length > 0) {
+                    clientX = event.touches[0].clientX;
+                    clientY = event.touches[0].clientY;
+                } else if (event.clientX !== undefined) {
+                    clientX = event.clientX;
+                    clientY = event.clientY;
+                } else {
+                    // No coordinates found, bail out
+                    return;
+                }
+                
+                moveKey(clientX, clientY);
+            }
+            // --- END: onDragMove Function ---
+
+            // --- START: moveKey Function ---
+            function moveKey(clientX, clientY) {
+                if (!draggedKey || clientX === undefined || clientY === undefined) return;
+                draggedKey.style.top = `${clientY - offsetY}px`;
+                draggedKey.style.left = `${clientX - offsetX}px`;
+            }
+            // --- END: moveKey Function ---
+
+            // --- START: onDragEnd Function ---
+            function onDragEnd(event) {
+                if (!isDragging || !draggedKey) return;
+                
+                isDragging = false;
+                draggedKey.classList.remove('dragging');
+                
+                const isOverDropZone = checkCollision(draggedKey, dropZone);
+
+                if (isOverDropZone) {
+                    handleDrop();
+                } else {
+                    resetKeyPosition(draggedKey);
+                }
+                
+                // Don't nullify draggedKey here if we need it in handleDrop
+                if (!isOverDropZone) {
+                    draggedKey = null;
+                }
+            }
+            // --- END: onDragEnd Function ---
+
+            // --- START: checkCollision Function ---
+            function checkCollision(key, dropZone) {
+                const keyRect = key.getBoundingClientRect();
+                const dropZoneRect = dropZone.getBoundingClientRect();
+                const keyCenterX = keyRect.left + keyRect.width / 2;
+                const keyCenterY = keyRect.top + keyRect.height / 2;
+
+                return (
+                    keyCenterX > dropZoneRect.left &&
+                    keyCenterX < dropZoneRect.right &&
+                    keyCenterY > dropZoneRect.top &&
+                    keyCenterY < dropZoneRect.bottom
+                );
+            }
+            // --- END: checkCollision Function ---
+
+            // --- START: handleDrop Function ---
+            function handleDrop() {
+                if (!draggedKey) return; // Safety check
+                
+                if (draggedKey.dataset.keyId === '3') {
+                    winGame();
+                } else {
+                    showWrongKeyFeedback();
+                    resetKeyPosition(draggedKey);
+                    draggedKey = null; // Nullify only if it's the wrong key
+                }
+            }
+            // --- END: handleDrop Function ---
+            
+            // --- START: resetKeyPosition Function ---
+            function resetKeyPosition(key) {
+                if (!key) return; // Safety check
+                const originalPos = keyOriginalPositions.get(key);
+                if (originalPos) {
+                    key.style.top = `${originalPos.top}px`;
+                    key.style.left = `${originalPos.left}px`;
+                }
+                
+                setTimeout(() => {
+                    document.getElementById('key-placeholder')?.remove();
+                    if (!gameWon && key) { // Check key exists
+                        key.style.position = '';
+                        key.style.top = '';
+                        key.style.left = '';
+                    }
+                }, 400); // 400ms matches the CSS transition
+            }
+            // --- END: resetKeyPosition Function ---
+            
+            // --- START: showWrongKeyFeedback Function ---
+            function showWrongKeyFeedback() {
+                feedbackIcon.classList.add('show-feedback');
+                setTimeout(() => {
+                    feedbackIcon.classList.remove('show-feedback');
+                }, 500);
+            }
+            // --- END: showWrongKeyFeedback Function ---
+
+            // --- START: winGame Function ---
+            function winGame() {
+                if (gameWon) return;
+                gameWon = true;
+
+                // 1. Remove the placeholder
+                document.getElementById('key-placeholder')?.remove();
+                
+                // 2. Disable dragging for all keys
+                keys.forEach(k => k.classList.remove('draggable'));
+
+                // 3. Fade out the keys container
+                keysContainer.style.opacity = '0';
+                
+                // 4. After fade out, set visibility hidden to prevent layout shift
+                keysContainer.addEventListener('transitionend', () => {
+                    keysContainer.style.visibility = 'hidden';
+                }, { once: true });
+
+                // 5. Add cinematic rumble
+                chestContainer.classList.add('chest-rumble');
+
+                // 6. After a delay, open the chest and show light
+                setTimeout(() => {
+                    // Swap chest images (animated by CSS)
+                    chestClosed.classList.add('fade-out-chest');
+                    
+                    // Remove opacity-0, add opacity-100, and add boing animation to opened chest
+                    chestOpened.classList.remove('opacity-0');
+                    chestOpened.classList.add('opacity-100');
+                    chestOpened.classList.add('boing-in');
+
+                    // Fade in the light
+                    lightShaft.classList.add('fade-in-light');
+
+                    // --- NEW: Create particles ---
+                    // Initial burst
+                    createParticles(150); 
+                    
+                    // Continuous stream
+                    const particleInterval = setInterval(() => {
+                        createParticles(20);
+                    }, 200);
+
+                    // Stop stream after 3 seconds
+                    setTimeout(() => {
+                        clearInterval(particleInterval);
+                    }, 3000);
+                    // --- END: New particles ---
+
+                }, 800); // Start open sequence after rumble (800ms)
+            }
+            // --- END: winGame Function ---
+
+            // --- NEW: createParticles Function ---
+            function createParticles(count) {
+                const containerRect = particleContainer.getBoundingClientRect();
+                // Find center of the screen (relative to the container)
+                const centerX = containerRect.width / 2;
+                const centerY = containerRect.height / 2;
+                const confettiColors = ['#f44336', '#e91e63', '#9c27b0', '#673ab7', '#3f51b5', '#2196f3', '#03a9f4', '#00bcd4', '#009688', '#4caf50', '#8bc34a', '#cddc39', '#ffeb3b'];
+
+                for (let i = 0; i < count; i++) {
+                    const particle = document.createElement('div');
+                    
+                    // 70% chance of being a coin
+                    if (Math.random() > 0.3) {
+                        particle.classList.add('particle', 'coin');
+                    } else {
+                        particle.classList.add('particle', 'confetti');
+                        particle.style.backgroundColor = confettiColors[Math.floor(Math.random() * confettiColors.length)];
+                    }
+
+                    // Start from the center (where the chest is)
+                    particle.style.left = `${centerX}px`;
+                    particle.style.top = `${centerY}px`;
+                    particle.style.opacity = '0'; // Start invisible
+                    particleContainer.appendChild(particle);
+
+                    // Random movement parameters
+                    const angle = Math.random() * Math.PI * 2; // Random angle
+                    const distance = 200 + Math.random() * (Math.max(containerRect.width, containerRect.height) / 2); // Explode outwards
+                    const endX = centerX + Math.cos(angle) * distance;
+                    const endY = centerY + Math.sin(angle) * distance;
+                    
+                    // Random rotation for confetti
+                    const rotation = Math.random() * 720 - 360; // Random spin
+
+                    // Animate particle: fade in, move, then fade out
+                    setTimeout(() => {
+                        particle.style.opacity = '1'; // Fade in
+                        particle.style.transform = `translate(${endX - centerX}px, ${endY - centerY}px) rotate(${rotation}deg)`;
+                        
+                        // After reaching destination, fade out
+                        setTimeout(() => {
+                            particle.style.opacity = '0';
+                            
+                            // Remove after fade out completes
+                            setTimeout(() => {
+                                particle.remove();
+                            }, 1000); // Match the fade-out duration (from CSS)
+                        }, 1500); // Stay visible for 1.5s before fading out
+                    }, 10); // Small delay for staggered start
+                }
+            }
+            // --- END: createParticles Function ---
+
+            // --- START: Attach Event Listeners ---
+            keys.forEach(key => {
+                key.addEventListener('mousedown', (e) => onDragStart(e, key));
+                key.addEventListener('touchstart', (e) => onDragStart(e, key), { passive: false });
+            });
+            
+            window.addEventListener('mousemove', onDragMove);
+            window.addEventListener('mouseup', onDragEnd);
+            
+            window.addEventListener('touchmove', onDragMove, { passive: false });
+            window.addEventListener('touchend', onDragEnd);
+            // --- END: Attach Event Listeners ---
+
+        });
+    </script>
+
+</body>
+</html>
+
